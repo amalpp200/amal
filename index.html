@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Amal Financial Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<!-- Mobile & Home Screen Meta Tags -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FinanceApp">
+<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2845/2845869.png">
+<meta name="theme-color" content="#0f2427">
+
+<!-- External Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+
+<!-- Firebase SDKs for Online Data Sync across multiple phones -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js" defer></script>
+
+<style>
+  :root {
+    --bg-dark: #0f2427;
+    --card-dark: #152e32;
+    --card-inner: #1c3b40;
+    --accent-teal: #00e676;
+    --accent-coral: #ff6e40;
+    --accent-yellow: #ffd54f;
+    --accent-blue: #00b0ff;
+    --text-main: #ffffff;
+    --text-muted: #8faab0;
+    --border-color: #264a50;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg-dark);
+    color: var(--text-main);
+    margin: 0;
+    padding: 20px 10px;
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  header { text-align: center; padding-bottom: 20px; }
+  header h1 { margin: 0 0 12px 0; font-size: 26px; font-weight: 700; color: var(--accent-teal); }
+
+  .top-pdf-bar { display: flex; justify-content: center; margin-bottom: 20px; }
+  .btn-pdf-combined {
+    background: linear-gradient(135deg, #ff6e40, #ffd54f);
+    color: #0b1a1c; border: none; padding: 12px 24px; border-radius: 14px;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 4px 15px rgba(255, 110, 64, 0.3);
+  }
+
+  .container {
+    max-width: 1200px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px;
+  }
+
+  .dashboard-card {
+    background: var(--card-dark); border-radius: 24px; padding: 20px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35); border: 1px solid var(--border-color);
+  }
+
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+  .card-header h2 { margin: 0; font-size: 20px; color: #ffffff; }
+  .controls-group { display: flex; gap: 8px; }
+
+  .chart-section { position: relative; height: 190px; display: flex; justify-content: center; align-items: center; margin-bottom: 15px; }
+
+  .form-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    background: var(--card-inner); padding: 14px; border-radius: 18px; margin-bottom: 15px;
+  }
+  .full-width { grid-column: span 2; }
+
+  label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); margin-bottom: 4px; display: block; }
+
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--card-dark);
+    border: 1px solid var(--border-color); color: var(--text-main); font-size: 13px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent-teal); }
+
+  .read-only-field { background: rgba(0, 230, 118, 0.1); border: 1px solid var(--accent-teal); color: var(--accent-teal); font-weight: 700; }
+
+  .daily-expense-box {
+    background: var(--card-inner); padding: 14px; border-radius: 18px; margin-bottom: 15px; border: 1px dashed var(--border-color);
+  }
+  .daily-expense-box h3 { margin: 0 0 10px 0; font-size: 12px; text-transform: uppercase; color: var(--accent-yellow); }
+
+  .daily-input-row { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .daily-list { max-height: 120px; overflow-y: auto; margin-top: 10px; }
+  .daily-item { display: flex; justify-content: space-between; align-items: center; background: var(--card-dark); padding: 6px 10px; border-radius: 8px; margin-bottom: 4px; font-size: 12px; }
+  .btn-delete-daily {
+    width: 24px; height: 24px; padding: 0; border-radius: 50%;
+    border: 1px solid var(--accent-coral); background: transparent;
+    color: var(--accent-coral); font-size: 18px; line-height: 20px;
+    cursor: pointer; font-weight: 700;
+  }
+  .btn-delete-daily:active { transform: scale(0.92); }
+
+
+  .btn-add-daily {
+    background: var(--card-dark); color: var(--accent-yellow); border: 1px solid var(--accent-yellow);
+    padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; width: 100%;
+  }
+
+  button.btn-save-main {
+    width: 100%; padding: 14px; background: linear-gradient(135deg, #00e676, #00b0ff);
+    color: #0b1a1c; border: none; border-radius: 14px; font-size: 14px; font-weight: 700; cursor: pointer; margin-bottom: 15px;
+  }
+
+  .metrics-list { margin-top: 15px; display: flex; flex-direction: column; gap: 10px; }
+  .metric-item { background: var(--card-inner); padding: 10px 14px; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .metric-label { font-size: 12px; color: var(--text-muted); }
+  .metric-value { font-size: 14px; font-weight: 700; }
+
+  .text-teal { color: var(--accent-teal); }
+  .text-coral { color: var(--accent-coral); }
+  .text-yellow { color: var(--accent-yellow); }
+
+  .table-wrapper { margin-top: 15px; background: var(--card-inner); border-radius: 14px; overflow-x: auto; }
+  table { width: 100%; min-width: 650px; border-collapse: collapse; font-size: 11px; }
+  th, td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--border-color); }
+  th { background: rgba(0,0,0,0.2); color: var(--text-muted); font-weight: 600; }
+  .remark-text { font-size: 10px; color: var(--accent-teal); display: block; margin-top: 2px; }
+
+  @media print {
+    .btn-pdf-combined, .btn-save-main, .btn-add-daily, .daily-expense-box, .form-grid { display: none !important; }
+  }
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Amal Financial Dashboard</h1>
+  <div id="syncStatus" style="text-align:center;color:var(--text-muted);font-size:12px;margin-bottom:6px;">Cloud storage not configured — using local storage</div>
+  <div style="text-align:center;margin-bottom:12px;">
+    <button type="button" onclick="openCloudSetup()" style="background:var(--card-inner);color:var(--accent-blue);border:1px solid var(--accent-blue);padding:7px 12px;border-radius:9px;font-size:11px;cursor:pointer;">☁ Cloud Setup</button>
+  </div>
+  <div id="cloudSetup" style="display:none;max-width:700px;margin:0 auto 18px;background:var(--card-dark);border:1px solid var(--border-color);border-radius:16px;padding:15px;">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Firebase Cloud Storage</div>
+    <div style="font-size:11px;color:var(--text-muted);line-height:1.5;margin-bottom:10px;">
+      Firebase is pre-configured for this app. Use the same Firebase project on both phones. Anonymous sign-in is used so Firestore can be secured without a separate login screen.
+    </div>
+    <textarea id="firebaseConfigInput" rows="7" style="width:100%;padding:10px;border-radius:10px;background:var(--bg-dark);border:1px solid var(--border-color);color:var(--text-main);font-family:monospace;font-size:11px;resize:vertical;" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}'></textarea>
+    <div style="display:flex;gap:8px;margin-top:9px;">
+      <button type="button" onclick="enableCloudStorage()" style="flex:1;padding:10px;border:0;border-radius:10px;background:linear-gradient(135deg,#00e676,#00b0ff);font-weight:700;cursor:pointer;">Enable Cloud</button>
+      <button type="button" onclick="closeCloudSetup()" style="padding:10px 14px;border:1px solid var(--border-color);border-radius:10px;background:var(--card-inner);color:var(--text-main);cursor:pointer;">Close</button>
+    </div>
+  </div>
+  <div class="top-pdf-bar">
+    <button class="btn-pdf-combined" onclick="downloadCombinedPDF()">📄 Save Combined Monthly PDF</button>
+  </div>
+</header>
+
+<div class="container" id="dashboard_container">
+
+  <!-- Amal Section -->
+  <div class="dashboard-card" id="card_amal">
+    <div class="card-header">
+      <h2>Amal Entry</h2>
+      <div class="controls-group">
+        <select id="currency_amal" style="width: 75px;" onchange="renderDashboard('amal')">
+          <option value="AED">AED</option>
+          <option value="INR">INR</option>
+        </select>
+        <select id="year_amal" style="width: 85px;" onchange="persistSelectedPeriod('amal'); updateDeleteSelectors('amal'); loadCurrentMonthData('amal')"></select>
+      </div>
+    </div>
+
+    <div class="chart-section"><canvas id="chart_amal"></canvas></div>
+
+    <div class="form-grid">
+      <div class="full-width">
+        <label>Month</label>
+        <select id="month_amal" onchange="persistSelectedPeriod('amal'); updateDeleteSelectors('amal'); loadCurrentMonthData('amal')">
+          <option>January</option><option>February</option><option>March</option>
+          <option>April</option><option>May</option><option>June</option>
+          <option>July</option><option>August</option><option>September</option>
+          <option>October</option><option>November</option><option>December</option>
+        </select>
+      </div>
+      <div><label>Salary</label><input type="number" id="salary_amal" placeholder="0"></div>
+      <div><label>Other Income</label><input type="number" id="other_amal" placeholder="0"></div>
+      <div><label>Fixed Expense</label><input type="number" id="fixed_amal" placeholder="0"></div>
+      <div><label>NBD Credit Card Bill</label><input type="number" id="nbdBill_amal" placeholder="0"></div>
+      <div><label>ADCB Credit Card Bill</label><input type="number" id="adcbBill_amal" placeholder="0"></div>
+      <div><label>Monthly Savings</label><input type="number" id="monthlySavings_amal" placeholder="0"></div>
+      <div><label>Add. Expense Reserve</label><input type="number" id="addReserve_amal" placeholder="0" oninput="calculateBalanceReserve('amal')"></div>
+      <div><label>Bal. Reserve Amount</label><input type="text" id="balReserve_amal" class="read-only-field" readonly value="0"></div>
+    </div>
+
+    <div class="daily-expense-box">
+      <h3>Add Daily Expense</h3>
+      <div class="daily-input-row">
+        <input type="date" id="dailyDate_amal">
+        <input type="number" id="dailyAmount_amal" placeholder="Amount">
+        <input type="text" id="dailyRemark_amal" placeholder="Remark">
+      </div>
+      <button class="btn-add-daily" onclick="addDailyExpense('amal')">+ Add Daily Expense</button>
+      <div class="daily-list" id="dailyList_amal"></div>
+    </div>
+
+    <button class="btn-save-main" onclick="saveMonth('amal')">Save Month Data</button>
+
+    <div class="metrics-list" id="summary_amal"></div>
+
+    <div style="margin-top:15px;background:var(--card-inner);padding:12px;border-radius:14px;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);margin-bottom:8px;">Monthly Status Management</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <select id="deleteYear_amal"></select>
+        <select id="deleteMonth_amal">
+          <option>January</option><option>February</option><option>March</option>
+          <option>April</option><option>May</option><option>June</option>
+          <option>July</option><option>August</option><option>September</option>
+          <option>October</option><option>November</option><option>December</option>
+        </select>
+      </div>
+      <button type="button" onclick="deleteMonthData('amal')" style="width:100%;margin-top:8px;padding:10px;border:1px solid var(--accent-coral);border-radius:10px;background:transparent;color:var(--accent-coral);font-weight:700;cursor:pointer;">🗑 Delete Selected Month</button>
+    </div>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr><th>Month</th><th>Total Income</th><th>Fixed Exp</th><th>NBD Bill</th><th>ADCB Bill</th><th>Additional Exp</th><th>Total Expense</th><th>Monthly Saving</th></tr>
+        </thead>
+        <tbody id="tableBody_amal"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Amal Indian Expenses Section -->
+  <div class="dashboard-card" id="card_amal_indian">
+    <div class="card-header">
+      <h2>Amal Indian Expenses</h2>
+      <div class="controls-group">
+        <select id="currency_snija" style="width: 75px;" onchange="renderDashboard('snija')">
+          <option value="AED">AED</option>
+          <option value="INR">INR</option>
+        </select>
+        <select id="year_snija" style="width: 85px;" onchange="persistSelectedPeriod('snija'); updateDeleteSelectors('snija'); loadCurrentMonthData('snija')"></select>
+      </div>
+    </div>
+
+    <div class="chart-section"><canvas id="chart_snija"></canvas></div>
+
+    <div class="form-grid">
+      <div class="full-width">
+        <label>Month</label>
+        <select id="month_snija" onchange="persistSelectedPeriod('snija'); updateDeleteSelectors('snija'); loadCurrentMonthData('snija')">
+          <option>January</option><option>February</option><option>March</option>
+          <option>April</option><option>May</option><option>June</option>
+          <option>July</option><option>August</option><option>September</option>
+          <option>October</option><option>November</option><option>December</option>
+        </select>
+      </div>
+      <div><label>Salary</label><input type="number" id="salary_snija" placeholder="0"></div>
+      <div><label>Other Income</label><input type="number" id="other_snija" placeholder="0"></div>
+      <div><label>Fixed Expense</label><input type="number" id="fixed_snija" placeholder="0"></div>
+      <div><label>Monthly Savings</label><input type="number" id="monthlySavings_snija" placeholder="0"></div>
+      <div><label>Add. Expense Reserve</label><input type="number" id="addReserve_snija" placeholder="0" oninput="calculateBalanceReserve('snija')"></div>
+      <div><label>Bal. Reserve Amount</label><input type="text" id="balReserve_snija" class="read-only-field" readonly value="0"></div>
+    </div>
+
+    <div class="daily-expense-box">
+      <h3>Add Daily Expense</h3>
+      <div class="daily-input-row">
+        <input type="date" id="dailyDate_snija">
+        <input type="number" id="dailyAmount_snija" placeholder="Amount">
+        <input type="text" id="dailyRemark_snija" placeholder="Remark">
+      </div>
+      <button class="btn-add-daily" onclick="addDailyExpense('snija')">+ Add Daily Expense</button>
+      <div class="daily-list" id="dailyList_snija"></div>
+    </div>
+
+    <button class="btn-save-main" onclick="saveMonth('snija')">Save Month Data</button>
+
+    <div class="metrics-list" id="summary_snija"></div>
+
+    <div style="margin-top:15px;background:var(--card-inner);padding:12px;border-radius:14px;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--text-muted);margin-bottom:8px;">Monthly Status Management</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <select id="deleteYear_snija"></select>
+        <select id="deleteMonth_snija">
+          <option>January</option><option>February</option><option>March</option>
+          <option>April</option><option>May</option><option>June</option>
+          <option>July</option><option>August</option><option>September</option>
+          <option>October</option><option>November</option><option>December</option>
+        </select>
+      </div>
+      <button type="button" onclick="deleteMonthData('snija')" style="width:100%;margin-top:8px;padding:10px;border:1px solid var(--accent-coral);border-radius:10px;background:transparent;color:var(--accent-coral);font-weight:700;cursor:pointer;">🗑 Delete Selected Month</button>
+    </div>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr><th>Month</th><th>Total Income</th><th>Fixed Exp</th><th>Additional Exp</th><th>Total Expense</th><th>Monthly Saving</th></tr>
+        </thead>
+        <tbody id="tableBody_snija"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// Replace the values below with your actual Firebase project keys
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBRa78nX6lGKyAi_CfawpnV-9KRRxsGHGQ",
+  authDomain: "amal-b0a12.firebaseapp.com",
+  projectId: "amal-b0a12",
+  storageBucket: "amal-b0a12.firebasestorage.app",
+  messagingSenderId: "708927362329",
+  appId: "1:708927362329:web:79d56840f62d97b933e188"
+};
+
+let firebaseConfig = { ...DEFAULT_FIREBASE_CONFIG };
+let db = null;
+let auth = null;
+let cloudListenerStarted = false;
+let authReady = false;
+
+function firebaseConfigIsReady(config = firebaseConfig) {
+  return !!(
+    config &&
+    config.apiKey &&
+    config.apiKey !== "YOUR_API_KEY" &&
+    config.projectId &&
+    config.projectId !== "YOUR_PROJECT_ID" &&
+    config.appId &&
+    config.appId !== "YOUR_APP_ID"
+  );
+}
+
+function setSyncStatus(message, good = false) {
+  const el = document.getElementById("syncStatus");
+  if (!el) return;
+  el.textContent = message;
+  el.style.color = good ? "var(--accent-teal)" : "var(--text-muted)";
+}
+
+function loadFirebaseConfigFromDevice() {
+  try {
+    const saved = localStorage.getItem("firebaseConfig");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (firebaseConfigIsReady(parsed)) firebaseConfig = parsed;
+    }
+  } catch (error) {
+    console.warn("Could not read saved Firebase configuration.", error);
+  }
+}
+
+function initFirebase() {
+  if (!firebaseConfigIsReady()) {
+    setSyncStatus("Cloud storage not configured — using local storage");
+    return false;
+  }
+
+  if (typeof firebase === "undefined") {
+    setSyncStatus("Firebase library is still loading — please retry Cloud Setup");
+    return false;
+  }
+
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth();
+    db = firebase.firestore();
+    setSyncStatus("☁ Connecting securely…", true);
+    auth.onAuthStateChanged((user) => {
+      if (user) {
+        authReady = true;
+        setSyncStatus("☁ Cloud storage connected — live sync enabled", true);
+        startCloudListener();
+      } else {
+        authReady = false;
+        auth.signInAnonymously().catch((error) => {
+          console.error("Anonymous sign-in failed:", error);
+          setSyncStatus("Cloud authentication failed — check Anonymous sign-in", false);
+        });
+      }
+    });
+    if (!auth.currentUser) {
+      auth.signInAnonymously().catch((error) => {
+        console.error("Anonymous sign-in failed:", error);
+        setSyncStatus("Cloud authentication failed — check Anonymous sign-in", false);
+      });
+    }
+    return true;
+  } catch (error) {
+    console.error("Firebase initialization failed:", error);
+    db = null;
+    setSyncStatus("Cloud connection failed — using local storage");
+    return false;
+  }
+}
+
+function openCloudSetup() {
+  const box = document.getElementById("cloudSetup");
+  const input = document.getElementById("firebaseConfigInput");
+  if (!box || !input) return;
+  input.value = JSON.stringify(firebaseConfigIsReady() ? firebaseConfig : DEFAULT_FIREBASE_CONFIG, null, 2);
+  box.style.display = "block";
+}
+
+function closeCloudSetup() {
+  const box = document.getElementById("cloudSetup");
+  if (box) box.style.display = "none";
+}
+
+function enableCloudStorage() {
+  const input = document.getElementById("firebaseConfigInput");
+  if (!input) return;
+
+  try {
+    const parsed = JSON.parse(input.value.trim());
+    if (!firebaseConfigIsReady(parsed)) {
+      throw new Error("Incomplete Firebase configuration.");
+    }
+
+    localStorage.setItem("firebaseConfig", JSON.stringify(parsed));
+    firebaseConfig = parsed;
+
+    if (typeof firebase === "undefined") {
+      alert("Firebase library has not finished loading. Please wait a moment and try again.");
+      return;
+    }
+
+    if (firebase.apps.length) {
+      try { firebase.app().delete(); } catch (_) {}
+    }
+
+    db = null;
+    cloudListenerStarted = false;
+    if (initFirebase()) {
+      closeCloudSetup();
+      alert("Cloud storage connected. This same Firebase project can be used on both phones.");
+    }
+  } catch (error) {
+    alert("Invalid Firebase configuration. Please paste the complete Web App config from Firebase.");
+  }
+}
+
+function startCloudListener() {
+  if (!db || !authReady || cloudListenerStarted) return;
+  cloudListenerStarted = true;
+
+  db.collection("dashboard").doc("sharedData").onSnapshot(
+    (doc) => {
+      if (!doc.exists) {
+        setSyncStatus("☁ Connected — no cloud data yet", true);
+        return;
+      }
+
+      const cloudData = doc.data();
+      if (cloudData && typeof cloudData === "object") {
+        data = {
+          amal: cloudData.amal && typeof cloudData.amal === "object" ? cloudData.amal : {},
+          snija: cloudData.snija && typeof cloudData.snija === "object" ? cloudData.snija : {}
+        };
+
+        try {
+          localStorage.setItem("financialChartData", JSON.stringify(data));
+        } catch (_) {}
+
+        updateDeleteSelectors("amal");
+        updateDeleteSelectors("snija");
+        loadCurrentMonthData("amal");
+        loadCurrentMonthData("snija");
+        setSyncStatus("☁ Cloud storage connected — live sync enabled", true);
+      }
+    },
+    (error) => {
+      console.error("Cloud listener error:", error);
+      setSyncStatus("Cloud sync error — local data remains available");
+    }
+  );
+}
+
+let data = { amal: {}, snija: {} };
+try {
+  const stored = localStorage.getItem("financialChartData");
+  if (stored) {
+    const parsed = JSON.parse(stored);
+    if (parsed && typeof parsed === "object") {
+      data.amal = parsed.amal && typeof parsed.amal === "object" ? parsed.amal : {};
+      data.snija = parsed.snija && typeof parsed.snija === "object" ? parsed.snija : {};
+    }
+  }
+} catch (error) {
+  console.warn("Saved local data could not be read. Starting with empty data.", error);
+}
+let tempDaily = { amal: [], snija: [] };
+let savedDailyBaseline = { amal: [], snija: [] };
+let charts = {};
+
+function saveToStorage() {
+  try {
+    localStorage.setItem("financialChartData", JSON.stringify(data));
+  } catch (error) {
+    console.error("Local storage save failed:", error);
+  }
+
+  if (!db || !authReady) {
+    setSyncStatus("☁ Waiting for secure cloud connection…", true);
+    return;
+  }
+
+  setSyncStatus("☁ Saving to cloud…", true);
+  db.collection("dashboard").doc("sharedData").set(data, { merge: true })
+    .then(() => {
+      setSyncStatus("☁ Saved to cloud — live sync enabled", true);
+    })
+    .catch(error => {
+      console.error("Cloud sync error:", error);
+      setSyncStatus("Cloud save failed — local data is still saved");
+    });
+}
+
+function listenForOnlineUpdates() {
+  startCloudListener();
+}
+
+function loadYears() {
+  let currentYear = new Date().getFullYear();
+  let amalSelect = document.getElementById("year_amal");
+  let snijaSelect = document.getElementById("year_snija");
+  amalSelect.innerHTML = "";
+  snijaSelect.innerHTML = "";
+  for (let i = 0; i < 5; i++) {
+    let y = currentYear + i;
+    amalSelect.innerHTML += `<option value="${y}">${y}</option>`;
+    snijaSelect.innerHTML += `<option value="${y}">${y}</option>`;
+  }
+}
+
+function addDailyExpense(person) {
+  let date = document.getElementById(`dailyDate_${person}`).value;
+  let amount = Number(document.getElementById(`dailyAmount_${person}`).value) || 0;
+  let remark = document.getElementById(`dailyRemark_${person}`).value || 'Daily expense';
+
+  if (!date || amount <= 0) {
+    alert("Please select a valid date and enter an amount.");
+    return;
+  }
+
+  tempDaily[person].push({ date, amount, remark });
+  document.getElementById(`dailyAmount_${person}`).value = '';
+  document.getElementById(`dailyRemark_${person}`).value = '';
+  renderDailyList(person);
+  calculateBalanceReserve(person);
+}
+
+function renderDailyList(person) {
+  let list = document.getElementById(`dailyList_${person}`);
+  list.innerHTML = '';
+  tempDaily[person].forEach((item, index) => {
+    const safeDate = escapeHtml(item.date || "");
+    const safeRemark = escapeHtml(item.remark || "Daily expense");
+    const safeAmount = Number(item.amount || 0).toLocaleString();
+    list.insertAdjacentHTML("beforeend", `
+      <div class="daily-item">
+        <span>${safeDate} (${safeRemark})</span>
+        <span style="display:flex;align-items:center;gap:8px;">
+          <span class="text-coral">${safeAmount}</span>
+          <button type="button" class="btn-delete-daily"
+            onclick="deleteDailyExpense('${person}', ${index})"
+            title="Delete this expense">×</button>
+        </span>
+      </div>
+    `);
+  });
+}
+
+function deleteDailyExpense(person, index) {
+  if (!Array.isArray(tempDaily[person]) || index < 0 || index >= tempDaily[person].length) return;
+
+  const item = tempDaily[person][index];
+  const amount = Number(item?.amount || 0);
+  const remark = item?.remark || "Daily expense";
+
+  if (!confirm(`Delete this daily expense of ${amount.toLocaleString()}?\\n${remark}`)) {
+    return;
+  }
+
+  tempDaily[person].splice(index, 1);
+  renderDailyList(person);
+  calculateBalanceReserve(person);
+  persistDailyExpensesForCurrentMonth(person);
+}
+
+function persistDailyExpensesForCurrentMonth(person) {
+  const year = document.getElementById(`year_${person}`).value;
+  const month = document.getElementById(`month_${person}`).value;
+  if (!year || !month || !data[person]?.[year]?.[month]) return;
+
+  const record = data[person][year][month];
+  record.dailyExpenses = Array.isArray(tempDaily[person])
+    ? tempDaily[person].map(x => ({...x}))
+    : [];
+  record.totalDaily = record.dailyExpenses.reduce(
+    (sum, item) => sum + (Number(item.amount) || 0), 0
+  );
+  record.balReserve = Number(record.addReserve || 0) - record.totalDaily;
+  record.finalSavings = Number(record.baseSavings || 0) + record.balReserve;
+
+  savedDailyBaseline[person] = record.dailyExpenses.map(x => ({...x}));
+  saveToStorage();
+  renderDashboard(person);
+}
+
+function calculateBalanceReserve(person) {
+  const addReserve = Number(document.getElementById(`addReserve_${person}`).value) || 0;
+  const totalDaily = tempDaily[person].reduce(
+    (sum, item) => sum + (Number(item.amount) || 0), 0
+  );
+
+  // tempDaily contains the saved list after login/reload, so the balance
+  // stays at the selected month's current value instead of resetting.
+  // Every newly added daily expense immediately reduces the balance.
+  const balReserve = addReserve - totalDaily;
+
+  document.getElementById(`balReserve_${person}`).value = balReserve.toLocaleString();
+  return { addReserve, totalDaily, balReserve };
+}
+
+function loadCurrentMonthData(person) {
+  const year = document.getElementById(`year_${person}`).value;
+  const month = document.getElementById(`month_${person}`).value;
+  const mData = data[person]?.[year]?.[month];
+
+  const setNumber = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.value = Number(value || 0);
+  };
+
+  if (mData) {
+    setNumber(`salary_${person}`, mData.salary);
+    setNumber(`other_${person}`, mData.other);
+    setNumber(`fixed_${person}`, mData.fixed);
+
+    if (person === "amal") {
+      setNumber("nbdBill_amal", mData.nbdBill);
+      setNumber("adcbBill_amal", mData.adcbBill);
+    }
+
+    setNumber(`monthlySavings_${person}`, mData.baseSavings);
+    setNumber(`addReserve_${person}`, mData.addReserve);
+
+    // Keep the complete saved daily-expense list visible whenever this
+    // month is selected, including after page reload/login.
+    tempDaily[person] = Array.isArray(mData.dailyExpenses)
+      ? mData.dailyExpenses.map(x => ({...x}))
+      : [];
+    savedDailyBaseline[person] = tempDaily[person].map(x => ({...x}));
+  } else {
+    // A never-saved month starts completely at zero.
+    setNumber(`salary_${person}`, 0);
+    setNumber(`other_${person}`, 0);
+    setNumber(`fixed_${person}`, 0);
+
+    if (person === "amal") {
+      setNumber("nbdBill_amal", 0);
+      setNumber("adcbBill_amal", 0);
+    }
+
+    setNumber(`monthlySavings_${person}`, 0);
+    setNumber(`addReserve_${person}`, 0);
+
+    tempDaily[person] = [];
+    savedDailyBaseline[person] = [];
+  }
+
+  const monthIndex = new Date(`${month} 1, ${year}`).getMonth();
+  const formattedMonth = String(monthIndex + 1).padStart(2, '0');
+  document.getElementById(`dailyDate_${person}`).value = `${year}-${formattedMonth}-01`;
+
+  renderDailyList(person);
+  calculateBalanceReserve(person);
+  renderDashboard(person);
+}
+
+function clearEntryFieldsAfterSave(person) {
+  const ids = [
+    `salary_${person}`,
+    `other_${person}`,
+    `fixed_${person}`,
+    `monthlySavings_${person}`
+  ];
+
+  if (person === "amal") {
+    ids.push("nbdBill_amal", "adcbBill_amal");
+  }
+
+  const year = document.getElementById(`year_${person}`).value;
+  const month = document.getElementById(`month_${person}`).value;
+  const saved = data[person]?.[year]?.[month];
+
+  // Keep the saved Additional Expense Reserve visible.
+  const reserve = document.getElementById(`addReserve_${person}`);
+  if (reserve) reserve.value = Number(saved?.addReserve || 0);
+
+  // Ordinary entry fields are cleared after Save so a second Save without
+  // a new value keeps the already-saved data. The saved daily-expense
+  // list and reserve/balance remain visible for the selected month.
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+
+  tempDaily[person] = Array.isArray(saved?.dailyExpenses)
+    ? saved.dailyExpenses.map(x => ({...x}))
+    : [];
+  savedDailyBaseline[person] = tempDaily[person].map(x => ({...x}));
+
+  renderDailyList(person);
+  calculateBalanceReserve(person);
+}
+
+function deleteMonthData(person) {
+  const year = document.getElementById(`deleteYear_${person}`).value;
+  const month = document.getElementById(`deleteMonth_${person}`).value;
+
+  if (!year || !month) {
+    alert("Please select both year and month.");
+    return;
+  }
+
+  const existing = data[person]?.[year]?.[month];
+  if (!existing) {
+    alert(`No saved data found for ${month} ${year}.`);
+    return;
+  }
+
+  if (!confirm(`Delete all saved data for ${month} ${year}? This cannot be undone.`)) {
+    return;
+  }
+
+  delete data[person][year][month];
+  savedDailyBaseline[person] = [];
+
+  if (Object.keys(data[person][year]).length === 0) {
+    delete data[person][year];
+  }
+
+  saveToStorage();
+  renderDashboard(person);
+
+  // Clear current entry fields after deletion as well.
+  const currentYear = document.getElementById(`year_${person}`).value;
+  const currentMonth = document.getElementById(`month_${person}`).value;
+  if (String(currentYear) === String(year) && currentMonth === month) {
+    clearEntryFieldsForNewEntry(person);
+  }
+
+  alert(`${month} ${year} deleted successfully.`);
+}
+
+function clearEntryFieldsForNewEntry(person) {
+  const year = document.getElementById(`year_${person}`).value;
+  const month = document.getElementById(`month_${person}`).value;
+  const saved = data[person]?.[year]?.[month];
+
+  const ids = [
+    `salary_${person}`,
+    `other_${person}`,
+    `fixed_${person}`,
+    `monthlySavings_${person}`
+  ];
+
+  if (person === "amal") {
+    ids.push("nbdBill_amal", "adcbBill_amal");
+  }
+
+  // On login/reload:
+  // existing month -> retain reserve, balance and saved daily expenses.
+  // new month -> initialize everything to zero.
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = 0;
+  });
+
+  const reserve = document.getElementById(`addReserve_${person}`);
+  if (reserve) reserve.value = Number(saved?.addReserve || 0);
+
+  tempDaily[person] = Array.isArray(saved?.dailyExpenses)
+    ? saved.dailyExpenses.map(x => ({...x}))
+    : [];
+  savedDailyBaseline[person] = tempDaily[person].map(x => ({...x}));
+
+  renderDailyList(person);
+  calculateBalanceReserve(person);
+}
+
+function updateDeleteSelectors(person) {
+  const yearSelect = document.getElementById(`deleteYear_${person}`);
+  const monthSelect = document.getElementById(`deleteMonth_${person}`);
+  if (!yearSelect || !monthSelect) return;
+
+  const currentYear = document.getElementById(`year_${person}`)?.value || String(new Date().getFullYear());
+  const currentMonth = document.getElementById(`month_${person}`)?.value || "January";
+
+  yearSelect.innerHTML = "";
+  for (let i = 0; i < 5; i++) {
+    const y = String(Number(currentYear) + i);
+    yearSelect.innerHTML += `<option value="${y}">${y}</option>`;
+  }
+
+  yearSelect.value = currentYear;
+  monthSelect.value = currentMonth;
+}
+
+function persistSelectedPeriod(person) {
+  try {
+    localStorage.setItem(
+      `financeSelectedPeriod_${person}`,
+      JSON.stringify({
+        year: document.getElementById(`year_${person}`).value,
+        month: document.getElementById(`month_${person}`).value
+      })
+    );
+  } catch (_) {}
+}
+
+function restoreSelectedPeriod(person) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(`financeSelectedPeriod_${person}`) || "null");
+    if (saved) {
+      if (saved.year) document.getElementById(`year_${person}`).value = String(saved.year);
+      if (saved.month) document.getElementById(`month_${person}`).value = saved.month;
+    }
+  } catch (_) {}
+  updateDeleteSelectors(person);
+}
+
+function saveMonth(person) {
+  const year = document.getElementById(`year_${person}`).value;
+  const month = document.getElementById(`month_${person}`).value;
+  const currency = document.getElementById(`currency_${person}`).value;
+
+  if (!year || !month) {
+    alert("Please select a year and month.");
+    return;
+  }
+
+  if (!data[person]) data[person] = {};
+  if (!data[person][year]) data[person][year] = {};
+
+  // IMPORTANT: update the existing month object. Never replace it with blanks.
+  const old = data[person][year][month] || {};
+  const next = { ...old };
+
+  // A blank field means "keep the value already saved".
+  // A number, including 0, means "update this field".
+  function readField(id, oldValue) {
+    const el = document.getElementById(id);
+    if (!el) return oldValue;
+    const raw = String(el.value ?? '').trim();
+    return raw === '' ? oldValue : Number(raw);
+  }
+
+  next.salary = readField(`salary_${person}`, Number(old.salary || 0));
+  next.other = readField(`other_${person}`, Number(old.other || 0));
+  next.fixed = readField(`fixed_${person}`, Number(old.fixed || 0));
+  next.baseSavings = readField(`monthlySavings_${person}`, Number(old.baseSavings || 0));
+  next.addReserve = readField(`addReserve_${person}`, Number(old.addReserve || 0));
+
+  if (person === 'amal') {
+    next.nbdBill = readField('nbdBill_amal', Number(old.nbdBill || 0));
+    next.adcbBill = readField('adcbBill_amal', Number(old.adcbBill || 0));
+  } else {
+    next.nbdBill = 0;
+    next.adcbBill = 0;
+  }
+
+  // Daily expenses are persistent. After login the entry list is blank, so
+  // an ordinary Save must retain the previously saved expenses. If the user
+  // adds/edits expenses in the current session, those current expenses are used.
+  const currentDaily = Array.isArray(tempDaily[person]) ? tempDaily[person].map(x => ({...x})) : [];
+  const baselineDaily = Array.isArray(savedDailyBaseline[person]) ? savedDailyBaseline[person].map(x => ({...x})) : [];
+
+  if (currentDaily.length === 0) {
+    next.dailyExpenses = baselineDaily.length ? baselineDaily : (Array.isArray(old.dailyExpenses) ? old.dailyExpenses.map(x => ({...x})) : []);
+  } else {
+    next.dailyExpenses = currentDaily;
+  }
+
+  next.totalDaily = next.dailyExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  next.income = Number(next.salary || 0) + Number(next.other || 0);
+
+  // ADCB expense uses the previous month's saved daily expenses only.
+  const monthNames = [
+    'January','February','March','April','May','June',
+    'July','August','September','October','November','December'
+  ];
+  const monthIndex = new Date(`${month} 1, ${year}`).getMonth();
+  let previousMonthDaily = 0;
+  if (monthIndex > 0) {
+    previousMonthDaily = Number(data[person]?.[year]?.[monthNames[monthIndex - 1]]?.totalDaily || 0);
+  } else {
+    previousMonthDaily = Number(data[person]?.[String(Number(year) - 1)]?.December?.totalDaily || 0);
+  }
+
+  next.previousMonthDaily = previousMonthDaily;
+  next.adcbExpense = person === 'amal'
+    ? (previousMonthDaily > 0 ? Math.max(0, Number(next.adcbBill || 0) - previousMonthDaily) : Number(next.adcbBill || 0))
+    : 0;
+  next.cardBills = Number(next.nbdBill || 0) + next.adcbExpense;
+  next.totalExpense = Number(next.fixed || 0) + Number(next.nbdBill || 0) + next.totalDaily + next.adcbExpense;
+
+  // Reserve is persistent. Its balance changes only when reserve or saved
+  // expenses change, so correcting salary alone will not alter it.
+  next.balReserve = Number(next.addReserve || 0) - next.totalDaily;
+  next.finalSavings = Number(next.baseSavings || 0) + next.balReserve;
+  next.currency = currency || old.currency || 'AED';
+
+  // Save back to the SAME year/month record.
+  data[person][year][month] = next;
+  saveToStorage();
+  persistSelectedPeriod(person);
+  updateDeleteSelectors(person);
+  renderDashboard(person);
+
+  // New login/entry state: clear ordinary entry fields but retain the latest
+  // Additional Expense Reserve value. Saved status remains untouched.
+  clearEntryFieldsAfterSave(person);
+
+  alert(db && authReady
+    ? `Data for ${month} ${year} updated and saved to cloud.`
+    : `Data for ${month} ${year} updated and saved locally.`);
+}
+function renderDashboard(person) {
+  let year = document.getElementById(`year_${person}`).value;
+  updateTable(person, year);
+  updateSummary(person, year);
+  updateChart(person, year);
+}
+
+function calculateMonthlyTotalExpense(person, year, month, row) {
+  const fixed = Number(row.fixed || 0);
+  const nbdBill = person === "amal" ? Number(row.nbdBill || 0) : 0;
+  const adcbBill = person === "amal" ? Number(row.adcbBill || 0) : 0;
+  const totalDaily = Number(row.totalDaily || 0);
+
+  const monthIndex = new Date(`${month} 1, ${year}`).getMonth();
+  const monthNames = [
+    "January","February","March","April","May","June",
+    "July","August","September","October","November","December"
+  ];
+
+  let previousMonthDaily = 0;
+  if (monthIndex > 0) {
+    const previousMonthName = monthNames[monthIndex - 1];
+    previousMonthDaily = Number(data[person]?.[year]?.[previousMonthName]?.totalDaily || 0);
+  } else {
+    const previousYear = String(Number(year) - 1);
+    previousMonthDaily = Number(data[person]?.[previousYear]?.December?.totalDaily || 0);
+  }
+
+  const adcbExpense = person === "amal"
+    ? (previousMonthDaily > 0 ? Math.max(0, adcbBill - previousMonthDaily) : adcbBill)
+    : 0;
+
+  return {
+    fixed,
+    nbdBill,
+    adcbBill,
+    totalDaily,
+    previousMonthDaily,
+    adcbExpense,
+    totalExpense: fixed + nbdBill + totalDaily + adcbExpense
+  };
+}
+
+function updateTable(person, year) {
+  const body = document.getElementById(`tableBody_${person}`);
+  body.innerHTML = "";
+  const monthData = data[person]?.[year] || {};
+  const months = Object.keys(monthData);
+  const colspan = person === "amal" ? 8 : 6;
+
+  if (months.length === 0) {
+    body.innerHTML = `<tr><td colspan="${colspan}" style="color:var(--text-muted);">No records for ${year}</td></tr>`;
+    return;
+  }
+
+  months.forEach(m => {
+    const row = monthData[m];
+    const expenseCalc = calculateMonthlyTotalExpense(person, year, m, row);
+    const totalExpense = expenseCalc.totalExpense;
+
+    const remark = row.balReserve !== undefined
+      ? `<span class="remark-text">Reserve: ${(row.balReserve || 0).toLocaleString()}</span>`
+      : "";
+
+    if (person === "amal") {
+      body.innerHTML += `
+        <tr>
+          <td><strong>${escapeHtml(m)}</strong></td>
+          <td class="text-teal">${(row.income || 0).toLocaleString()}</td>
+          <td>${(row.fixed || 0).toLocaleString()}</td>
+          <td class="text-coral">${(row.nbdBill || 0).toLocaleString()}</td>
+          <td class="text-coral">${expenseCalc.adcbExpense.toLocaleString()}</td>
+          <td class="text-coral">${(row.totalDaily || 0).toLocaleString()}</td>
+          <td class="text-coral"><strong>${totalExpense.toLocaleString()}</strong></td>
+          <td class="text-yellow"><strong>${(row.finalSavings || 0).toLocaleString()}</strong> ${remark}</td>
+        </tr>`;
+    } else {
+      body.innerHTML += `
+        <tr>
+          <td><strong>${escapeHtml(m)}</strong></td>
+          <td class="text-teal">${(row.income || 0).toLocaleString()}</td>
+          <td>${(row.fixed || 0).toLocaleString()}</td>
+          <td class="text-coral">${(row.totalDaily || 0).toLocaleString()}</td>
+          <td class="text-coral"><strong>${totalExpense.toLocaleString()}</strong></td>
+          <td class="text-yellow"><strong>${(row.finalSavings || 0).toLocaleString()}</strong> ${remark}</td>
+        </tr>`;
+    }
+  });
+}
+
+function updateSummary(person, year) {
+  const summary = document.getElementById(`summary_${person}`);
+  const monthData = data[person]?.[year] || {};
+  const months = Object.keys(monthData);
+
+  if (months.length === 0) {
+    summary.innerHTML = `<div class="metric-item"><span class="metric-label">Status</span><span class="metric-value">No records for ${year}</span></div>`;
+    return;
+  }
+
+  let yearIncome = 0;
+  let yearExpense = 0;
+  let yearSavings = 0;
+
+  months.forEach(m => {
+    const row = monthData[m];
+    yearIncome += (row.income || ((row.salary || 0) + (row.other || 0)));
+
+    const expense = calculateMonthlyTotalExpense(person, year, m, row).totalExpense;
+
+    yearExpense += expense;
+    yearSavings += (row.finalSavings || 0);
+  });
+
+  const currency = document.getElementById(`currency_${person}`).value;
+
+  summary.innerHTML = `
+    <div class="metric-item">
+      <span class="metric-label">Total Income (${year})</span>
+      <span class="metric-value text-teal">${yearIncome.toLocaleString()} ${currency}</span>
+    </div>
+    <div class="metric-item">
+      <span class="metric-label">Total Expense (${year})</span>
+      <span class="metric-value text-coral">${yearExpense.toLocaleString()} ${currency}</span>
+    </div>
+    <div class="metric-item">
+      <span class="metric-label">Total Monthly Savings</span>
+      <span class="metric-value text-yellow">${yearSavings.toLocaleString()} ${currency}</span>
+    </div>
+  `;
+}
+
+function updateChart(person, year) {
+  let monthData = data[person]?.[year] || {};
+  let months = Object.keys(monthData);
+  let yearExpense = 0, yearSavings = 0;
+
+  months.forEach(m => {
+    let row = monthData[m];
+    yearExpense += calculateMonthlyTotalExpense(person, year, m, row).totalExpense;
+    yearSavings += (row.finalSavings || 0);
+  });
+
+  let ctx = document.getElementById(`chart_${person}`).getContext('2d');
+  if (charts[person]) charts[person].destroy();
+
+  charts[person] = new Chart(ctx, {
+    type: "doughnut",
+    data: {
+      labels: ["Year Expenses", "Year Savings"],
+      datasets: [{
+        data: (yearExpense === 0 && yearSavings === 0) ? [50, 50] : [yearExpense, Math.max(0, yearSavings)],
+        backgroundColor: ["#ff6e40", "#00e676"],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '75%',
+      plugins: { legend: { display: true, position: 'bottom', labels: { color: '#8faab0', font: { size: 11 } } } }
+    }
+  });
+}
+
+function downloadCombinedPDF() {
+  let year = document.getElementById('year_amal').value;
+  let month = document.getElementById('month_amal').value;
+  let element = document.getElementById('dashboard_container');
+  let opt = {
+    margin: 8,
+    filename: `Amal_Financial_Report_${month}_${year}.pdf`,
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#0f2427' },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+  };
+  if (typeof html2pdf !== "undefined") {
+    html2pdf().set(opt).from(element).save();
+  } else {
+    window.print();
+  }
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function setDefaultDates() {
+  const today = new Date().toISOString().split("T")[0];
+  document.getElementById("dailyDate_amal").value = today;
+  document.getElementById("dailyDate_snija").value = today;
+}
+
+function initializeApp() {
+  loadFirebaseConfigFromDevice();
+  initFirebase();
+  loadYears();
+
+  const currentYear = String(new Date().getFullYear());
+  document.getElementById("year_amal").value = currentYear;
+  document.getElementById("year_snija").value = currentYear;
+
+  const currentMonth = new Date().toLocaleString("en-US", { month: "long" });
+  document.getElementById("month_amal").value = currentMonth;
+  document.getElementById("month_snija").value = currentMonth;
+
+  // Keep the last selected month/year across page reloads/logins.
+  restoreSelectedPeriod("amal");
+  restoreSelectedPeriod("snija");
+
+  setDefaultDates();
+
+  // Start each login/page load with blank entry fields.
+  // Existing saved status remains in the monthly table and cloud data.
+  clearEntryFieldsForNewEntry("amal");
+  clearEntryFieldsForNewEntry("snija");
+
+  listenForOnlineUpdates();
+}
+
+// Initializing Dashboard after external libraries have loaded.
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initializeApp);
+} else {
+  initializeApp();
+}
+</script>
+
+<footer style="text-align:center;color:var(--text-muted);font-size:11px;padding:20px 0 5px;">
+  Data is saved locally on this device. Add Firebase credentials in the file to enable shared cloud sync.
+</footer>
+</body>
+</html>
